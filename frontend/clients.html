@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Клиенты - Автосервис</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-gray-800 text-white p-4"><div class="container mx-auto flex justify-between"><div class="text-xl font-bold">🚗 Автосервис</div><div class="space-x-4"><a href="index.html" class="hover:text-gray-300">Главная</a><a href="clients.html" class="hover:text-gray-300">Клиенты</a><a href="cars.html" class="hover:text-gray-300">Автомобили</a><a href="mechanics.html" class="hover:text-gray-300">Механики</a><a href="services.html" class="hover:text-gray-300">Услуги</a><a href="parts.html" class="hover:text-gray-300">Запчасти</a><a href="orders.html" class="hover:text-gray-300">Заказы</a><a href="reports.html" class="hover:text-gray-300">Отчёты</a></div></div></nav>
+    <div class="container mx-auto p-4">
+        <h1 class="text-2xl font-bold mb-4">Клиенты</h1>
+        <button onclick="showAddForm()" class="bg-green-600 text-white px-4 py-2 rounded mb-4"><i class="fas fa-plus"></i> Добавить клиента</button>
+        <div id="clients-table" class="bg-white rounded shadow overflow-x-auto"></div>
+    </div>
+
+    <!-- Модальное окно для добавления/редактирования -->
+    <div id="client-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-lg w-full max-w-md">
+            <h3 id="modal-title" class="text-xl font-bold mb-4">Клиент</h3>
+            <form id="client-form">
+                <input type="hidden" id="client-id">
+                <input type="text" id="full_name" placeholder="ФИО" class="w-full border p-2 mb-2 rounded" required>
+                <input type="text" id="phone" placeholder="Телефон" class="w-full border p-2 mb-2 rounded" required>
+                <input type="email" id="email" placeholder="Email" class="w-full border p-2 mb-2 rounded">
+                <input type="text" id="address" placeholder="Адрес" class="w-full border p-2 mb-4 rounded">
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeModal()" class="bg-gray-400 text-white px-4 py-2 rounded">Отмена</button>
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="assets/js/api.js"></script>
+    <script src="assets/js/utils.js"></script>
+    <script>
+        let currentEditId = null;
+
+        async function loadClients() {
+            try {
+                const clients = await apiRequest('/clients/');
+                const html = `
+                    <table class="min-w-full border">
+                        <thead class="bg-gray-100"><tr><th class="border p-2">ID</th><th>ФИО</th><th>Телефон</th><th>Email</th><th>Адрес</th><th>Действия</th></tr></thead>
+                        <tbody>
+                            ${clients.map(c => `
+                                <tr>
+                                    <td class="border p-2">${c.id}</td>
+                                    <td class="border p-2">${escapeHtml(c.full_name)}</td>
+                                    <td class="border p-2">${escapeHtml(c.phone)}</td>
+                                    <td class="border p-2">${escapeHtml(c.email || '')}</td>
+                                    <td class="border p-2">${escapeHtml(c.address || '')}</td>
+                                    <td class="border p-2">
+                                        <button onclick="editClient(${c.id})" class="bg-yellow-500 text-white px-2 py-1 rounded text-sm"><i class="fas fa-edit"></i></button>
+                                        <button onclick="deleteClient(${c.id})" class="bg-red-600 text-white px-2 py-1 rounded text-sm"><i class="fas fa-trash"></i></button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+                document.getElementById('clients-table').innerHTML = html;
+            } catch(e) { showToast(e.message, 'error'); }
+        }
+
+        window.showAddForm = () => {
+            currentEditId = null;
+            document.getElementById('modal-title').innerText = 'Новый клиент';
+            document.getElementById('client-form').reset();
+            document.getElementById('client-id').value = '';
+            document.getElementById('client-modal').classList.remove('hidden');
+        };
+
+        window.editClient = async (id) => {
+            try {
+                const client = await apiRequest(`/clients/${id}`);
+                currentEditId = id;
+                document.getElementById('modal-title').innerText = 'Редактировать клиента';
+                document.getElementById('client-id').value = client.id;
+                document.getElementById('full_name').value = client.full_name;
+                document.getElementById('phone').value = client.phone;
+                document.getElementById('email').value = client.email || '';
+                document.getElementById('address').value = client.address || '';
+                document.getElementById('client-modal').classList.remove('hidden');
+            } catch(e) { showToast(e.message, 'error'); }
+        };
+
+        window.deleteClient = async (id) => {
+            if (confirm('Удалить клиента? Все его автомобили также будут удалены.')) {
+                try {
+                    await apiRequest(`/clients/${id}`, 'DELETE');
+                    showToast('Клиент удалён');
+                    loadClients();
+                } catch(e) { showToast(e.message, 'error'); }
+            }
+        };
+
+        window.closeModal = () => {
+            document.getElementById('client-modal').classList.add('hidden');
+        };
+
+        document.getElementById('client-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const data = {
+                full_name: document.getElementById('full_name').value,
+                phone: document.getElementById('phone').value,
+                email: document.getElementById('email').value,
+                address: document.getElementById('address').value
+            };
+            try {
+                if (currentEditId) {
+                    await apiRequest(`/clients/${currentEditId}`, 'PUT', data);
+                    showToast('Клиент обновлён');
+                } else {
+                    await apiRequest('/clients/', 'POST', data);
+                    showToast('Клиент добавлен');
+                }
+                closeModal();
+                loadClients();
+            } catch(e) { showToast(e.message, 'error'); }
+        });
+
+        loadClients();
+    </script>
+</body>
+</html>

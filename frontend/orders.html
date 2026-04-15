@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Заказы - Автосервис</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-gray-800 text-white p-4"><div class="container mx-auto flex justify-between"><div class="text-xl font-bold">🚗 Автосервис</div><div class="space-x-4"><a href="index.html">Главная</a><a href="clients.html">Клиенты</a><a href="cars.html">Автомобили</a><a href="mechanics.html">Механики</a><a href="services.html">Услуги</a><a href="parts.html">Запчасти</a><a href="orders.html">Заказы</a><a href="reports.html">Отчёты</a></div></div></nav>
+    <div class="container mx-auto p-4">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-2xl font-bold">Заказы</h1>
+            <a href="order_detail.html?new=1" class="bg-green-600 text-white px-4 py-2 rounded"><i class="fas fa-plus"></i> Создать заказ</a>
+        </div>
+        <div class="mb-4 flex gap-2">
+            <input type="text" id="search" placeholder="Поиск по номеру авто или клиенту..." class="border p-2 rounded w-64">
+            <select id="status-filter" class="border p-2 rounded">
+                <option value="">Все статусы</option>
+                <option value="pending">Создан</option>
+                <option value="in_progress">В работе</option>
+                <option value="completed">Выполнен</option>
+                <option value="paid">Оплачен</option>
+                <option value="cancelled">Отменён</option>
+            </select>
+            <button id="apply-filter" class="bg-blue-600 text-white px-4 py-2 rounded">Применить</button>
+        </div>
+        <div id="orders-list" class="bg-white rounded shadow overflow-x-auto"></div>
+    </div>
+
+    <script src="assets/js/api.js"></script>
+    <script src="assets/js/utils.js"></script>
+    <script>
+        let allOrders = [];
+
+        async function loadOrders() {
+            try {
+                allOrders = await apiRequest('/orders/');
+                applyFilter();
+            } catch(e) { showToast(e.message, 'error'); }
+        }
+
+        function applyFilter() {
+            const search = document.getElementById('search').value.toLowerCase();
+            const status = document.getElementById('status-filter').value;
+            let filtered = allOrders;
+            if (status) filtered = filtered.filter(o => o.status === status);
+            if (search) {
+                filtered = filtered.filter(o => 
+                    o.car.license_plate.toLowerCase().includes(search) ||
+                    o.car.brand.toLowerCase().includes(search) ||
+                    o.car.model.toLowerCase().includes(search) ||
+                    (o.car.owner?.full_name && o.car.owner.full_name.toLowerCase().includes(search))
+                );
+            }
+            renderOrders(filtered);
+        }
+
+        function renderOrders(orders) {
+            const html = `
+                <table class="min-w-full border">
+                    <thead class="bg-gray-100"><tr><th class="border p-2">ID</th><th>Дата</th><th>Автомобиль</th><th>Клиент</th><th>Механик</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+                    <tbody>
+                        ${orders.map(o => `
+                            <tr>
+                                <td class="border p-2">${o.id}</td>
+                                <td class="border p-2">${formatDate(o.created_at)}</td>
+                                <td class="border p-2">${escapeHtml(o.car.brand)} ${escapeHtml(o.car.model)} (${escapeHtml(o.car.license_plate)})</td>
+                                <td class="border p-2">${escapeHtml(o.car.owner?.full_name || '—')}</td>
+                                <td class="border p-2">${o.mechanic ? escapeHtml(o.mechanic.full_name) : '—'}</td>
+                                <td class="border p-2">${formatCurrency(o.total_amount)}</td>
+                                <td class="border p-2">
+                                    <select onchange="updateStatus(${o.id}, this.value)" class="border p-1 rounded text-sm">
+                                        <option value="pending" ${o.status==='pending'?'selected':''}>Создан</option>
+                                        <option value="in_progress" ${o.status==='in_progress'?'selected':''}>В работе</option>
+                                        <option value="completed" ${o.status==='completed'?'selected':''}>Выполнен</option>
+                                        <option value="paid" ${o.status==='paid'?'selected':''}>Оплачен</option>
+                                        <option value="cancelled" ${o.status==='cancelled'?'selected':''}>Отменён</option>
+                                    </select>
+                                </td>
+                                <td class="border p-2"><a href="order_detail.html?id=${o.id}" class="text-blue-600 hover:underline">Детали</a></td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            document.getElementById('orders-list').innerHTML = html || '<p class="p-4">Нет заказов</p>';
+        }
+
+        window.updateStatus = async (orderId, newStatus) => {
+            try {
+                await apiRequest(`/orders/${orderId}/status`, 'PUT', { status: newStatus });
+                showToast('Статус обновлён');
+                loadOrders(); // перезагрузить
+            } catch(e) { showToast(e.message, 'error'); }
+        };
+
+        document.getElementById('apply-filter').addEventListener('click', applyFilter);
+        document.getElementById('search').addEventListener('keyup', (e) => { if(e.key === 'Enter') applyFilter(); });
+        
+        loadOrders();
+    </script>
+</body>
+</html>

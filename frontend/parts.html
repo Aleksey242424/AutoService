@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Запчасти - Автосервис</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-gray-800 text-white p-4">
+        <div class="container mx-auto flex justify-between">
+            <div class="text-xl font-bold">🚗 Автосервис</div>
+            <div class="space-x-4">
+                <a href="index.html">Главная</a>
+                <a href="clients.html">Клиенты</a>
+                <a href="cars.html">Автомобили</a>
+                <a href="mechanics.html">Механики</a>
+                <a href="services.html">Услуги</a>
+                <a href="parts.html">Запчасти</a>
+                <a href="orders.html">Заказы</a>
+                <a href="reports.html">Отчёты</a>
+            </div>
+        </div>
+    </nav>
+    <div class="container mx-auto p-4">
+        <h1 class="text-2xl font-bold mb-4">Запчасти</h1>
+        <button onclick="showAddForm()" class="bg-green-600 text-white px-4 py-2 rounded mb-4"><i class="fas fa-plus"></i> Добавить запчасть</button>
+        <div id="parts-table" class="bg-white rounded shadow overflow-x-auto"></div>
+    </div>
+
+    <!-- Модальное окно -->
+    <div id="part-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-lg w-full max-w-md">
+            <h3 id="modal-title" class="text-xl font-bold mb-4">Запчасть</h3>
+            <form id="part-form">
+                <input type="hidden" id="part-id">
+                <input type="text" id="name" placeholder="Название" class="w-full border p-2 mb-2 rounded" required>
+                <input type="text" id="article" placeholder="Артикул" class="w-full border p-2 mb-2 rounded">
+                <input type="number" id="price" placeholder="Цена" class="w-full border p-2 mb-2 rounded" step="0.01" required>
+                <input type="number" id="stock_quantity" placeholder="Остаток на складе" class="w-full border p-2 mb-4 rounded" min="0">
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeModal()" class="bg-gray-400 text-white px-4 py-2 rounded">Отмена</button>
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="assets/js/api.js"></script>
+    <script src="assets/js/utils.js"></script>
+    <script>
+        let currentEditId = null;
+
+        async function loadParts() {
+            try {
+                const parts = await apiRequest('/parts/');
+                const html = `
+                    <table class="min-w-full border">
+                        <thead class="bg-gray-100">
+                            <tr><th class="border p-2">ID</th><th>Название</th><th>Артикул</th><th>Цена</th><th>Остаток</th><th>Действия</th></tr>
+                        </thead>
+                        <tbody>
+                            ${parts.map(p => `
+                                <tr>
+                                    <td class="border p-2">${p.id}</td>
+                                    <td class="border p-2">${escapeHtml(p.name)}</td>
+                                    <td class="border p-2">${escapeHtml(p.article || '—')}</td>
+                                    <td class="border p-2">${p.price} ₽</td>
+                                    <td class="border p-2">${p.stock_quantity}</td>
+                                    <td class="border p-2">
+                                        <button onclick="editPart(${p.id})" class="bg-yellow-500 text-white px-2 py-1 rounded text-sm"><i class="fas fa-edit"></i></button>
+                                        <button onclick="deletePart(${p.id})" class="bg-red-600 text-white px-2 py-1 rounded text-sm ml-1"><i class="fas fa-trash"></i></button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+                document.getElementById('parts-table').innerHTML = html;
+            } catch(e) { showToast(e.message, 'error'); }
+        }
+
+        window.showAddForm = () => {
+            currentEditId = null;
+            document.getElementById('modal-title').innerText = 'Новая запчасть';
+            document.getElementById('part-form').reset();
+            document.getElementById('part-id').value = '';
+            document.getElementById('part-modal').classList.remove('hidden');
+            document.getElementById('part-modal').style.display = 'flex';
+        };
+
+        window.editPart = async (id) => {
+            try {
+                const p = await apiRequest(`/parts/${id}`);
+                currentEditId = id;
+                document.getElementById('modal-title').innerText = 'Редактировать запчасть';
+                document.getElementById('part-id').value = p.id;
+                document.getElementById('name').value = p.name;
+                document.getElementById('article').value = p.article || '';
+                document.getElementById('price').value = p.price;
+                document.getElementById('stock_quantity').value = p.stock_quantity;
+                document.getElementById('part-modal').classList.remove('hidden');
+                document.getElementById('part-modal').style.display = 'flex';
+            } catch(e) { showToast(e.message, 'error'); }
+        };
+
+        window.deletePart = async (id) => {
+            if (confirm('Удалить запчасть? Она будет удалена из заказов, где используется.')) {
+                try {
+                    await apiRequest(`/parts/${id}`, 'DELETE');
+                    showToast('Запчасть удалена');
+                    loadParts();
+                } catch(e) { showToast(e.message, 'error'); }
+            }
+        };
+
+        window.closeModal = () => {
+            document.getElementById('part-modal').style.display = 'none';
+        };
+
+        document.getElementById('part-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const data = {
+                name: document.getElementById('name').value,
+                article: document.getElementById('article').value || null,
+                price: parseFloat(document.getElementById('price').value),
+                stock_quantity: parseInt(document.getElementById('stock_quantity').value) || 0
+            };
+            try {
+                if (currentEditId) {
+                    await apiRequest(`/parts/${currentEditId}`, 'PUT', data);
+                    showToast('Запчасть обновлена');
+                } else {
+                    await apiRequest('/parts/', 'POST', data);
+                    showToast('Запчасть добавлена');
+                }
+                closeModal();
+                loadParts();
+            } catch(e) { showToast(e.message, 'error'); }
+        });
+
+        loadParts();
+    </script>
+</body>
+</html>

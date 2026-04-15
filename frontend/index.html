@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Автосервис - Панель управления</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body class="bg-gray-100">
+
+    <!-- Навигация -->
+    <nav class="bg-gray-800 text-white p-4">
+        <div class="container mx-auto flex flex-wrap justify-between items-center">
+            <div class="text-xl font-bold">🚗 Автосервис</div>
+            <div class="space-x-4">
+                <a href="index.html" class="hover:text-gray-300">Главная</a>
+                <a href="clients.html" class="hover:text-gray-300">Клиенты</a>
+                <a href="cars.html" class="hover:text-gray-300">Автомобили</a>
+                <a href="mechanics.html" class="hover:text-gray-300">Механики</a>
+                <a href="services.html" class="hover:text-gray-300">Услуги</a>
+                <a href="parts.html" class="hover:text-gray-300">Запчасти</a>
+                <a href="orders.html" class="hover:text-gray-300">Заказы</a>
+                <a href="reports.html" class="hover:text-gray-300">Отчёты</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto p-4">
+        <h1 class="text-3xl font-bold mb-6">Панель управления</h1>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8" id="stats-cards">
+            <!-- Карточки статистики загрузятся через JS -->
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-lg shadow p-4">
+                <h2 class="text-xl font-bold mb-3">Последние заказы</h2>
+                <div id="recent-orders" class="space-y-2"></div>
+            </div>
+            <div class="bg-white rounded-lg shadow p-4">
+                <h2 class="text-xl font-bold mb-3">Популярные услуги</h2>
+                <div id="popular-services" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="assets/js/api.js"></script>
+    <script src="assets/js/utils.js"></script>
+    <script>
+        async function loadDashboard() {
+            try {
+                const clients = await apiRequest('/clients/');
+                const cars = await apiRequest('/cars/');
+                const orders = await apiRequest('/orders/');
+                const services = await apiRequest('/services/');
+                
+                const totalRevenue = orders.reduce((sum, o) => sum + o.total_amount, 0);
+                const completedOrders = orders.filter(o => o.status === 'completed').length;
+                
+                document.getElementById('stats-cards').innerHTML = `
+                    <div class="bg-blue-100 p-4 rounded shadow text-center"><i class="fas fa-users text-3xl mb-2"></i><div class="text-2xl font-bold">${clients.length}</div><div>Клиентов</div></div>
+                    <div class="bg-green-100 p-4 rounded shadow text-center"><i class="fas fa-car text-3xl mb-2"></i><div class="text-2xl font-bold">${cars.length}</div><div>Автомобилей</div></div>
+                    <div class="bg-yellow-100 p-4 rounded shadow text-center"><i class="fas fa-clipboard-list text-3xl mb-2"></i><div class="text-2xl font-bold">${orders.length}</div><div>Заказов</div></div>
+                    <div class="bg-purple-100 p-4 rounded shadow text-center"><i class="fas fa-ruble-sign text-3xl mb-2"></i><div class="text-2xl font-bold">${formatCurrency(totalRevenue)}</div><div>Выручка</div></div>
+                `;
+                
+                const recent = orders.slice(-5).reverse();
+                document.getElementById('recent-orders').innerHTML = recent.map(o => `
+                    <div class="border-b pb-2 flex justify-between">
+                        <span><a href="order_detail.html?id=${o.id}" class="text-blue-600 hover:underline">Заказ #${o.id}</a></span>
+                        <span>${formatDate(o.created_at)}</span>
+                        <span>${formatCurrency(o.total_amount)}</span>
+                        <span class="px-2 py-0.5 rounded text-xs ${getStatusColor(o.status)}">${getStatusText(o.status)}</span>
+                    </div>
+                `).join('');
+                
+                const serviceCount = {};
+                orders.forEach(order => {
+                    order.services.forEach(s => {
+                        serviceCount[s.name] = (serviceCount[s.name] || 0) + 1;
+                    });
+                });
+                const popular = Object.entries(serviceCount).sort((a,b) => b[1]-a[1]).slice(0,5);
+                document.getElementById('popular-services').innerHTML = popular.map(([name, count]) => `
+                    <div class="flex justify-between"><span>${escapeHtml(name)}</span><span class="font-bold">${count} раз(а)</span></div>
+                `).join('<hr>');
+                
+            } catch(e) {
+                console.error(e);
+                // Показываем ошибку в консоль, но не модальное окно
+            }
+        }
+        
+        function getStatusColor(status) {
+            const map = { pending: 'bg-gray-200', in_progress: 'bg-blue-200', completed: 'bg-green-200', paid: 'bg-purple-200', cancelled: 'bg-red-200' };
+            return map[status] || 'bg-gray-200';
+        }
+        function getStatusText(status) {
+            const map = { pending: 'Создан', in_progress: 'В работе', completed: 'Выполнен', paid: 'Оплачен', cancelled: 'Отменён' };
+            return map[status] || status;
+        }
+        
+        loadDashboard();
+    </script>
+</body>
+</html>
